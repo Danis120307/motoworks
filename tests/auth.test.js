@@ -2,10 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { app, request, loginAgent } from './helpers.js';
 
 describe('autentikasi', () => {
-  it('mengalihkan tamu ke halaman login', async () => {
+  it('menampilkan landing page untuk tamu', async () => {
     const res = await request(app).get('/');
-    expect(res.status).toBe(302);
-    expect(res.headers.location).toBe('/login');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('Bengkel rapi');
+    expect(res.text).toContain('Daftar bengkel');
   });
 
   it('menampilkan halaman login', async () => {
@@ -35,7 +36,7 @@ describe('autentikasi', () => {
     const agent = await loginAgent();
     await agent.post('/logout');
     const res = await agent.get('/');
-    expect(res.status).toBe(302);
-    expect(res.headers.location).toBe('/login');
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('Bengkel rapi');
   });
 });

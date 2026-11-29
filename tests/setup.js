@@ -1,6 +1,8 @@
 process.env.DATABASE_URL = 'file:./test.db';
 process.env.JWT_SECRET = 'test-secret-key';
 process.env.NODE_ENV = 'test';
+// Test landing mengharapkan CTA pendaftaran terbuka.
+process.env.ALLOW_REGISTRATION = 'true';
 
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';

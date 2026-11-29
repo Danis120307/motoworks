@@ -24,6 +24,7 @@ import {
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS, ORDER_STATUSES, USER_ROLES, ROLE_LABELS } from './utils/constants.js';
 
 import authRoutes from './routes/auth.routes.js';
+import landingRoutes from './routes/landing.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
 import categoriesRoutes from './routes/categories.routes.js';
 import suppliersRoutes from './routes/suppliers.routes.js';
@@ -71,6 +72,7 @@ app.locals.ORDER_STATUSES = ORDER_STATUSES;
 app.locals.USER_ROLES = USER_ROLES;
 app.locals.ROLE_LABELS = ROLE_LABELS;
 
+app.use('/', landingRoutes);
 app.use('/', authRoutes);
 
 const protectedRouters = [

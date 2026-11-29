@@ -9,6 +9,7 @@ const nodeGlobals = {
   setInterval: 'readonly',
   clearInterval: 'readonly',
   fetch: 'readonly',
+  WebSocket: 'readonly',
 };
 
 const browserGlobals = {
@@ -17,6 +18,7 @@ const browserGlobals = {
   Chart: 'readonly',
   fetch: 'readonly',
   FormData: 'readonly',
+  IntersectionObserver: 'readonly',
 };
 
 export default [
