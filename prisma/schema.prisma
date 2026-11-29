@@ -7,39 +7,76 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model Bengkel {
+  id         Int      @id @default(autoincrement())
+  nama       String
+  alamat     String?
+  telepon    String?
+  footerNota String?  @map("footer_nota")
+  aktif      Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  users          User[]
+  categories     Category[]
+  suppliers      Supplier[]
+  spareParts     SparePart[]
+  customers      Customer[]
+  serviceTypes   ServiceType[]
+  serviceOrders  ServiceOrder[]
+  stockMovements StockMovement[]
+  payments       Payment[]
+  expenses       Expense[]
+
+  @@map("bengkels")
+}
+
 model User {
-  id            Int            @id @default(autoincrement())
-  nama          String
-  email         String         @unique
-  passwordHash  String         @map("password_hash")
-  role          String         @default("owner")
-  createdAt     DateTime       @default(now()) @map("created_at")
+  id           Int      @id @default(autoincrement())
+  bengkelId    Int      @map("bengkel_id")
+  nama         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         String   @default("owner")
+  aktif        Boolean  @default(true)
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  bengkel       Bengkel        @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
   serviceOrders ServiceOrder[]
 
+  @@index([bengkelId])
   @@map("users")
 }
 
 model Category {
   id           Int         @id @default(autoincrement())
-  namaKategori String      @unique @map("nama_kategori")
-  spareParts   SparePart[]
+  namaKategori String      @map("nama_kategori")
+  bengkelId    Int         @map("bengkel_id")
 
+  spareParts SparePart[]
+  bengkel    Bengkel    @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
+
+  @@unique([bengkelId, namaKategori])
+  @@index([bengkelId])
   @@map("categories")
 }
 
 model Supplier {
-  id             Int             @id @default(autoincrement())
-  nama           String
-  kontak         String?
-  alamat         String?
-  stockMovements StockMovement[]
+  id         Int             @id @default(autoincrement())
+  nama       String
+  kontak     String?
+  alamat     String?
+  bengkelId  Int             @map("bengkel_id")
 
+  stockMovements StockMovement[]
+  bengkel        Bengkel        @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
+
+  @@index([bengkelId])
   @@map("suppliers")
 }
 
 model SparePart {
   id             Int                @id @default(autoincrement())
-  kodeItem       String             @unique @map("kode_item")
+  kodeItem       String             @map("kode_item")
   nama           String
   categoryId     Int?               @map("category_id")
   satuan         String?
@@ -47,10 +84,16 @@ model SparePart {
   hargaJual      Int                @default(0) @map("harga_jual")
   stokSaatIni    Int                @default(0) @map("stok_saat_ini")
   stokMinimum    Int                @default(5) @map("stok_minimum")
+  bengkelId      Int                @map("bengkel_id")
+
   category       Category?          @relation(fields: [categoryId], references: [id])
+  bengkel        Bengkel            @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
   stockMovements StockMovement[]
   orderItems     ServiceOrderItem[]
 
+  @@unique([bengkelId, kodeItem])
+  @@index([bengkelId])
+  @@index([categoryId])
   @@map("spareparts")
 }
 
@@ -61,8 +104,12 @@ model Customer {
   platMotor     String?        @map("plat_motor")
   modelMotor    String?        @map("model_motor")
   createdAt     DateTime       @default(now()) @map("created_at")
-  serviceOrders ServiceOrder[]
+  bengkelId     Int            @map("bengkel_id")
 
+  serviceOrders ServiceOrder[]
+  bengkel       Bengkel       @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
+
+  @@index([bengkelId])
   @@map("customers")
 }
 
@@ -70,14 +117,18 @@ model ServiceType {
   id          Int               @id @default(autoincrement())
   namaLayanan String            @map("nama_layanan")
   hargaJasa   Int               @default(0) @map("harga_jasa")
-  orderItems  ServiceOrderItem[]
+  bengkelId   Int               @map("bengkel_id")
 
+  orderItems ServiceOrderItem[]
+  bengkel    Bengkel          @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
+
+  @@index([bengkelId])
   @@map("service_types")
 }
 
 model ServiceOrder {
   id               Int                @id @default(autoincrement())
-  nomorOrder       String             @unique @map("nomor_order")
+  nomorOrder       String             @map("nomor_order")
   customerId       Int?               @map("customer_id")
   userId           Int                @map("user_id")
   tanggalMasuk     DateTime           @default(now()) @map("tanggal_masuk")
@@ -87,14 +138,20 @@ model ServiceOrder {
   totalJasa        Int                @default(0) @map("total_jasa")
   totalSparepart   Int                @default(0) @map("total_sparepart")
   totalKeseluruhan Int                @default(0) @map("total_keseluruhan")
-  customer         Customer?          @relation(fields: [customerId], references: [id])
-  user             User               @relation(fields: [userId], references: [id])
-  items            ServiceOrderItem[]
-  payments         Payment[]
-  stockMovements   StockMovement[]
+  bengkelId        Int                @map("bengkel_id")
 
-  @@index([statusOrder])
-  @@index([tanggalMasuk])
+  customer       Customer?          @relation(fields: [customerId], references: [id])
+  user           User               @relation(fields: [userId], references: [id])
+  bengkel        Bengkel            @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
+  items          ServiceOrderItem[]
+  payments       Payment[]
+  stockMovements StockMovement[]
+
+  @@unique([bengkelId, nomorOrder])
+  @@index([bengkelId, statusOrder])
+  @@index([bengkelId, tanggalMasuk])
+  @@index([customerId])
+  @@index([userId])
   @@map("service_orders")
 }
 
@@ -107,10 +164,14 @@ model ServiceOrderItem {
   qty            Int          @default(1)
   hargaSatuan    Int          @map("harga_satuan")
   subtotal       Int
-  serviceOrder   ServiceOrder @relation(fields: [serviceOrderId], references: [id], onDelete: Cascade)
-  sparePart      SparePart?   @relation(fields: [sparePartId], references: [id])
-  serviceType    ServiceType? @relation(fields: [serviceTypeId], references: [id])
 
+  serviceOrder ServiceOrder @relation(fields: [serviceOrderId], references: [id], onDelete: Cascade)
+  sparePart    SparePart?   @relation(fields: [sparePartId], references: [id])
+  serviceType  ServiceType? @relation(fields: [serviceTypeId], references: [id])
+
+  @@index([serviceOrderId])
+  @@index([sparePartId])
+  @@index([serviceTypeId])
   @@map("service_order_items")
 }
 
@@ -123,12 +184,19 @@ model StockMovement {
   jumlah         Int
   tanggal        DateTime      @default(now())
   keterangan     String?
-  sparePart      SparePart     @relation(fields: [sparePartId], references: [id])
-  supplier       Supplier?     @relation(fields: [supplierId], references: [id])
-  serviceOrder   ServiceOrder? @relation(fields: [serviceOrderId], references: [id])
+  bengkelId      Int           @map("bengkel_id")
 
+  sparePart    SparePart     @relation(fields: [sparePartId], references: [id])
+  supplier     Supplier?     @relation(fields: [supplierId], references: [id])
+  serviceOrder ServiceOrder? @relation(fields: [serviceOrderId], references: [id])
+  bengkel      Bengkel       @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
+
+  @@index([bengkelId, sparePartId])
+  @@index([bengkelId, tanggal])
   @@index([sparePartId])
   @@index([tanggal])
+  @@index([supplierId])
+  @@index([serviceOrderId])
   @@map("stock_movements")
 }
 
@@ -138,9 +206,14 @@ model Payment {
   tanggalBayar   DateTime     @default(now()) @map("tanggal_bayar")
   jumlahBayar    Int          @map("jumlah_bayar")
   metodeBayar    String?      @map("metode_bayar")
-  serviceOrder   ServiceOrder @relation(fields: [serviceOrderId], references: [id])
+  bengkelId      Int          @map("bengkel_id")
 
+  serviceOrder ServiceOrder @relation(fields: [serviceOrderId], references: [id])
+  bengkel      Bengkel      @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
+
+  @@index([bengkelId, tanggalBayar])
   @@index([tanggalBayar])
+  @@index([serviceOrderId])
   @@map("payments")
 }
 
@@ -150,17 +223,11 @@ model Expense {
   keterangan String?
   jumlah     Int
   tanggal    DateTime @default(now())
+  bengkelId  Int      @map("bengkel_id")
 
+  bengkel Bengkel @relation(fields: [bengkelId], references: [id], onDelete: Cascade)
+
+  @@index([bengkelId, tanggal])
   @@index([tanggal])
   @@map("expenses")
-}
-
-model Setting {
-  id          Int     @id @default(1)
-  namaBengkel String  @default("Bengkel Motor") @map("nama_bengkel")
-  alamat      String?
-  telepon     String?
-  footerNota  String? @map("footer_nota")
-
-  @@map("settings")
 }

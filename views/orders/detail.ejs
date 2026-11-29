@@ -2,7 +2,7 @@
 
 <%
 const locked = order.statusOrder === 'dibayar' || order.statusOrder === 'dibatalkan';
-const bisaDiubah = !locked;
+const bisaDiubah = !locked && can('manageOrders');
 %>
 
 <div class="grid grid-cols-1 gap-6 xl:grid-cols-3">
@@ -50,19 +50,19 @@ const bisaDiubah = !locked;
       <% } %>
 
       <div class="mt-5 flex flex-wrap gap-2 border-t border-hairline pt-5">
-        <% if (order.statusOrder === 'menunggu') { %>
+        <% if (can('updateOrderStatus') && order.statusOrder === 'menunggu') { %>
         <form method="post" action="/orders/<%= order.id %>/status">
           <input type="hidden" name="status" value="dikerjakan">
           <button type="submit" class="btn btn-primary btn-sm">Mulai Kerjakan</button>
         </form>
         <% } %>
-        <% if (order.statusOrder === 'dikerjakan') { %>
+        <% if (can('updateOrderStatus') && order.statusOrder === 'dikerjakan') { %>
         <form method="post" action="/orders/<%= order.id %>/status">
           <input type="hidden" name="status" value="selesai">
           <button type="submit" class="btn btn-primary btn-sm">Tandai Selesai</button>
         </form>
         <% } %>
-        <% if (['menunggu', 'dikerjakan', 'selesai'].includes(order.statusOrder)) { %>
+        <% if (can('updateOrderStatus') && ['menunggu', 'dikerjakan', 'selesai'].includes(order.statusOrder)) { %>
         <form method="post" action="/orders/<%= order.id %>/status">
           <input type="hidden" name="status" value="dibatalkan">
           <button type="submit" class="btn btn-danger btn-sm"
@@ -246,7 +246,7 @@ const bisaDiubah = !locked;
       </div>
     </div>
 
-    <% if (order.statusOrder === 'selesai' && sisa > 0) { %>
+    <% if (can('recordPayment') && order.statusOrder === 'selesai' && sisa > 0) { %>
     <div class="card">
       <h2 class="text-[18px]">Catat Pembayaran</h2>
       <form method="post" action="/orders/<%= order.id %>/payment" class="mt-4 space-y-3">

@@ -33,7 +33,7 @@
 
   <div class="space-y-6">
     <div class="card">
-      <h2 class="text-[18px]">Akun Owner</h2>
+      <h2 class="text-[18px]">Akun Saya</h2>
       <div class="mt-4 space-y-2">
         <div class="flex items-center justify-between text-[14px]">
           <span class="text-ash">Nama</span>
@@ -45,13 +45,22 @@
         </div>
         <div class="flex items-center justify-between text-[14px]">
           <span class="text-ash">Role</span>
-          <span class="badge bg-secondary/15 text-info"><%= user.role %></span>
+          <span class="badge bg-secondary/15 text-info"><%= roleLabel(user.role) %></span>
+        </div>
+        <div class="flex items-center justify-between text-[14px]">
+          <span class="text-ash">Bengkel</span>
+          <span class="text-body"><%= bengkel.nama %></span>
         </div>
       </div>
-      <p class="mt-4 text-[13px] text-ash">
-        Role lain (kasir/mekanik) dapat ditambahkan pada pengembangan berikutnya.
-      </p>
     </div>
+
+    <% if (can('manageUsers')) { %>
+    <div class="card">
+      <h2 class="text-[18px]">Pengguna</h2>
+      <p class="mt-1 text-[14px] text-ash">Tambah dan atur staf dalam bengkel ini.</p>
+      <a href="/settings/users" class="btn btn-primary mt-4">Kelola Pengguna</a>
+    </div>
+    <% } %>
 
     <div class="card">
       <h2 class="text-[18px]">Ganti Password</h2>
@@ -75,14 +84,6 @@
         </div>
         <button type="submit" class="btn btn-secondary">Ganti Password</button>
       </form>
-    </div>
-
-    <div class="card">
-      <h2 class="text-[18px]">Backup Data</h2>
-      <p class="mt-1 text-[14px] text-ash">
-        Unduh salinan database saat ini. Simpan file backup di tempat aman secara berkala.
-      </p>
-      <a href="/settings/backup" class="btn btn-primary mt-4">Unduh Backup Database</a>
     </div>
   </div>
 </div>

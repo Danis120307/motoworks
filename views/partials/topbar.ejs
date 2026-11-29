@@ -5,7 +5,7 @@
       <%- include('icon', { name: 'menu' }) %>
     </button>
     <div class="min-w-0">
-      <p class="font-mono text-[10px] tracking-[0.15em] text-mute uppercase"><%= appName %></p>
+      <p class="font-mono text-[10px] tracking-[0.15em] text-mute uppercase"><%= bengkel ? bengkel.nama : appName %></p>
       <h1 class="truncate text-[19px] leading-tight"><%= title %></h1>
     </div>
   </div>
@@ -20,13 +20,14 @@
     <% if (user) { %>
     <div class="hidden text-right sm:block">
       <p class="text-[14px] text-ink"><%= user.nama %></p>
-      <p class="font-mono text-[10px] tracking-wider text-mute uppercase"><%= user.role %></p>
+      <p class="font-mono text-[10px] tracking-wider text-mute uppercase"><%= roleLabel(user.role) %></p>
     </div>
     <form action="/logout" method="post">
       <button type="submit" class="btn btn-secondary btn-sm">Keluar</button>
     </form>
     <% } else { %>
-    <a href="/login" class="btn btn-primary btn-sm">Masuk</a>
+    <a href="/login" class="btn btn-secondary btn-sm">Masuk</a>
+    <a href="/register" class="btn btn-primary btn-sm">Daftar</a>
     <% } %>
   </div>
 </header>

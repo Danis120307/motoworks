@@ -5,6 +5,8 @@ import { prisma } from '../src/config/prisma.js';
 
 export { app, prisma, request };
 
+export const TEST_BENGKEL_ID = 1;
+
 export const uid = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 
 export async function loginAgent(email = 'owner@test.local', password = 'rahasia123') {
@@ -18,10 +20,17 @@ export async function loginAgent(email = 'owner@test.local', password = 'rahasia
   return agent;
 }
 
-export async function createTestSparepart({ kode, stok = 10, hargaJual = 50000, hargaBeli = 40000 } = {}) {
+export async function createTestSparepart({
+  kode,
+  stok = 10,
+  hargaJual = 50000,
+  hargaBeli = 40000,
+  bengkelId = TEST_BENGKEL_ID,
+} = {}) {
   const code = kode || `TST-${uid()}`.toUpperCase();
   return prisma.sparePart.create({
     data: {
+      bengkelId,
       kodeItem: code,
       nama: `Sparepart ${code}`,
       satuan: 'pcs',
@@ -33,9 +42,9 @@ export async function createTestSparepart({ kode, stok = 10, hargaJual = 50000, 
   });
 }
 
-export async function createTestServiceType({ hargaJasa = 25000 } = {}) {
+export async function createTestServiceType({ hargaJasa = 25000, bengkelId = TEST_BENGKEL_ID } = {}) {
   return prisma.serviceType.create({
-    data: { namaLayanan: `Layanan ${uid()}`, hargaJasa },
+    data: { bengkelId, namaLayanan: `Layanan ${uid()}`, hargaJasa },
   });
 }
 

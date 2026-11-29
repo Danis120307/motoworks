@@ -4,6 +4,7 @@ import { prisma } from '../config/prisma.js';
 import { optionalText } from '../utils/validators.js';
 import { toInt, trimmed } from '../utils/parse.js';
 import { getPagination, paginationMeta } from '../utils/pagination.js';
+import { requirePermission } from '../middlewares/access.js';
 
 const router = Router();
 
@@ -18,16 +19,19 @@ router.get('/customers', async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const q = trimmed(req.query.q);
 
-  const where = q
-    ? {
-        OR: [
-          { nama: { contains: q } },
-          { noHp: { contains: q } },
-          { platMotor: { contains: q } },
-          { modelMotor: { contains: q } },
-        ],
-      }
-    : {};
+  const where = {
+    bengkelId: req.bengkelId,
+    ...(q
+      ? {
+          OR: [
+            { nama: { contains: q } },
+            { noHp: { contains: q } },
+            { platMotor: { contains: q } },
+            { modelMotor: { contains: q } },
+          ],
+        }
+      : {}),
+  };
 
   const [total, customers] = await Promise.all([
     prisma.customer.count({ where }),
@@ -49,7 +53,7 @@ router.get('/customers', async (req, res) => {
   });
 });
 
-router.get('/customers/new', (req, res) => {
+router.get('/customers/new', requirePermission('manageCustomers'), (req, res) => {
   res.render('master/customers/form', {
     title: 'Tambah Pelanggan',
     active: 'customers',
@@ -59,7 +63,7 @@ router.get('/customers/new', (req, res) => {
   });
 });
 
-router.post('/customers', async (req, res) => {
+router.post('/customers', requirePermission('manageCustomers'), async (req, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(422).render('master/customers/form', {
@@ -71,13 +75,15 @@ router.post('/customers', async (req, res) => {
     });
   }
 
-  const customer = await prisma.customer.create({ data: parsed.data });
+  const customer = await prisma.customer.create({ data: { ...parsed.data, bengkelId: req.bengkelId } });
   res.flash('success', 'Pelanggan ditambahkan.');
   res.redirect(`/customers/${customer.id}/edit`);
 });
 
-router.get('/customers/:id/edit', async (req, res) => {
-  const customer = await prisma.customer.findUnique({ where: { id: toInt(req.params.id) } });
+router.get('/customers/:id/edit', requirePermission('manageCustomers'), async (req, res) => {
+  const customer = await prisma.customer.findFirst({
+    where: { id: toInt(req.params.id), bengkelId: req.bengkelId },
+  });
   if (!customer) {
     return res.status(404).render('errors/404', { title: 'Pelanggan tidak ditemukan', active: 'customers' });
   }
@@ -90,9 +96,9 @@ router.get('/customers/:id/edit', async (req, res) => {
   });
 });
 
-router.post('/customers/:id/update', async (req, res) => {
+router.post('/customers/:id/update', requirePermission('manageCustomers'), async (req, res) => {
   const id = toInt(req.params.id);
-  const customer = await prisma.customer.findUnique({ where: { id } });
+  const customer = await prisma.customer.findFirst({ where: { id, bengkelId: req.bengkelId } });
   if (!customer) {
     return res.status(404).render('errors/404', { title: 'Pelanggan tidak ditemukan', active: 'customers' });
   }
@@ -113,10 +119,10 @@ router.post('/customers/:id/update', async (req, res) => {
   res.redirect('/customers');
 });
 
-router.post('/customers/:id/delete', async (req, res) => {
+router.post('/customers/:id/delete', requirePermission('manageCustomers'), async (req, res) => {
   const id = toInt(req.params.id);
-  const customer = await prisma.customer.findUnique({
-    where: { id },
+  const customer = await prisma.customer.findFirst({
+    where: { id, bengkelId: req.bengkelId },
     include: { _count: { select: { serviceOrders: true } } },
   });
   if (!customer) {

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../config/prisma.js';
 import { requiredText, moneyField } from '../utils/validators.js';
 import { toInt } from '../utils/parse.js';
+import { requirePermission } from '../middlewares/access.js';
 
 const router = Router();
 
@@ -11,14 +12,15 @@ const schema = z.object({
   hargaJasa: moneyField('Harga jasa'),
 });
 
-const listData = () =>
+const listData = (bengkelId) =>
   prisma.serviceType.findMany({
+    where: { bengkelId },
     include: { _count: { select: { orderItems: true } } },
     orderBy: { namaLayanan: 'asc' },
   });
 
-function renderIndex(res, { status = 200, errors = {}, values = {} } = {}) {
-  return listData().then((serviceTypes) =>
+function renderIndex(res, { status = 200, errors = {}, values = {}, bengkelId } = {}) {
+  return listData(bengkelId).then((serviceTypes) =>
     res.status(status).render('master/service-types/index', {
       title: 'Jenis Layanan Service',
       active: 'service-types',
@@ -29,21 +31,28 @@ function renderIndex(res, { status = 200, errors = {}, values = {} } = {}) {
   );
 }
 
-router.get('/service-types', async (req, res) => renderIndex(res));
+router.get('/service-types', async (req, res) => renderIndex(res, { bengkelId: req.bengkelId }));
 
-router.post('/service-types', async (req, res) => {
+router.post('/service-types', requirePermission('manageMaster'), async (req, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
-    return renderIndex(res, { status: 422, errors: parsed.error.flatten().fieldErrors, values: req.body });
+    return renderIndex(res, {
+      status: 422,
+      errors: parsed.error.flatten().fieldErrors,
+      values: req.body,
+      bengkelId: req.bengkelId,
+    });
   }
 
-  await prisma.serviceType.create({ data: parsed.data });
+  await prisma.serviceType.create({ data: { ...parsed.data, bengkelId: req.bengkelId } });
   res.flash('success', `Layanan "${parsed.data.namaLayanan}" ditambahkan.`);
   res.redirect('/service-types');
 });
 
-router.get('/service-types/:id/edit', async (req, res) => {
-  const serviceType = await prisma.serviceType.findUnique({ where: { id: toInt(req.params.id) } });
+router.get('/service-types/:id/edit', requirePermission('manageMaster'), async (req, res) => {
+  const serviceType = await prisma.serviceType.findFirst({
+    where: { id: toInt(req.params.id), bengkelId: req.bengkelId },
+  });
   if (!serviceType) {
     return res.status(404).render('errors/404', { title: 'Layanan tidak ditemukan', active: 'service-types' });
   }
@@ -56,9 +65,9 @@ router.get('/service-types/:id/edit', async (req, res) => {
   });
 });
 
-router.post('/service-types/:id/update', async (req, res) => {
+router.post('/service-types/:id/update', requirePermission('manageMaster'), async (req, res) => {
   const id = toInt(req.params.id);
-  const serviceType = await prisma.serviceType.findUnique({ where: { id } });
+  const serviceType = await prisma.serviceType.findFirst({ where: { id, bengkelId: req.bengkelId } });
   if (!serviceType) {
     return res.status(404).render('errors/404', { title: 'Layanan tidak ditemukan', active: 'service-types' });
   }
@@ -79,9 +88,9 @@ router.post('/service-types/:id/update', async (req, res) => {
   res.redirect('/service-types');
 });
 
-router.post('/service-types/:id/delete', async (req, res) => {
+router.post('/service-types/:id/delete', requirePermission('manageMaster'), async (req, res) => {
   const id = toInt(req.params.id);
-  const serviceType = await prisma.serviceType.findUnique({ where: { id } });
+  const serviceType = await prisma.serviceType.findFirst({ where: { id, bengkelId: req.bengkelId } });
   if (!serviceType) {
     return res.status(404).render('errors/404', { title: 'Layanan tidak ditemukan', active: 'service-types' });
   }

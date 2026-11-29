@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../config/prisma.js';
 import { requiredText } from '../utils/validators.js';
 import { toInt } from '../utils/parse.js';
+import { requirePermission } from '../middlewares/access.js';
 
 const router = Router();
 
@@ -10,14 +11,15 @@ const schema = z.object({
   namaKategori: requiredText('Nama kategori', { max: 50 }),
 });
 
-const listData = () =>
+const listData = (bengkelId) =>
   prisma.category.findMany({
+    where: { bengkelId },
     include: { _count: { select: { spareParts: true } } },
     orderBy: { namaKategori: 'asc' },
   });
 
-function renderIndex(res, { status = 200, errors = {}, values = {} } = {}) {
-  return listData().then((categories) =>
+function renderIndex(res, { status = 200, errors = {}, values = {}, bengkelId } = {}) {
+  return listData(bengkelId).then((categories) =>
     res.status(status).render('master/categories/index', {
       title: 'Kategori Sparepart',
       active: 'categories',
@@ -28,32 +30,40 @@ function renderIndex(res, { status = 200, errors = {}, values = {} } = {}) {
   );
 }
 
-router.get('/categories', async (req, res) => renderIndex(res));
+router.get('/categories', async (req, res) => renderIndex(res, { bengkelId: req.bengkelId }));
 
-router.post('/categories', async (req, res) => {
+router.post('/categories', requirePermission('manageMaster'), async (req, res) => {
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
-    return renderIndex(res, { status: 422, errors: parsed.error.flatten().fieldErrors, values: req.body });
+    return renderIndex(res, {
+      status: 422,
+      errors: parsed.error.flatten().fieldErrors,
+      values: req.body,
+      bengkelId: req.bengkelId,
+    });
   }
 
-  const exists = await prisma.category.findUnique({
-    where: { namaKategori: parsed.data.namaKategori },
+  const exists = await prisma.category.findFirst({
+    where: { namaKategori: parsed.data.namaKategori, bengkelId: req.bengkelId },
   });
   if (exists) {
     return renderIndex(res, {
       status: 422,
       errors: { namaKategori: ['Kategori sudah ada.'] },
       values: req.body,
+      bengkelId: req.bengkelId,
     });
   }
 
-  await prisma.category.create({ data: parsed.data });
+  await prisma.category.create({ data: { ...parsed.data, bengkelId: req.bengkelId } });
   res.flash('success', `Kategori "${parsed.data.namaKategori}" ditambahkan.`);
   res.redirect('/categories');
 });
 
-router.get('/categories/:id/edit', async (req, res) => {
-  const category = await prisma.category.findUnique({ where: { id: toInt(req.params.id) } });
+router.get('/categories/:id/edit', requirePermission('manageMaster'), async (req, res) => {
+  const category = await prisma.category.findFirst({
+    where: { id: toInt(req.params.id), bengkelId: req.bengkelId },
+  });
   if (!category) {
     return res.status(404).render('errors/404', { title: 'Kategori tidak ditemukan', active: 'categories' });
   }
@@ -66,9 +76,9 @@ router.get('/categories/:id/edit', async (req, res) => {
   });
 });
 
-router.post('/categories/:id/update', async (req, res) => {
+router.post('/categories/:id/update', requirePermission('manageMaster'), async (req, res) => {
   const id = toInt(req.params.id);
-  const category = await prisma.category.findUnique({ where: { id } });
+  const category = await prisma.category.findFirst({ where: { id, bengkelId: req.bengkelId } });
   if (!category) {
     return res.status(404).render('errors/404', { title: 'Kategori tidak ditemukan', active: 'categories' });
   }
@@ -85,7 +95,7 @@ router.post('/categories/:id/update', async (req, res) => {
   }
 
   const dup = await prisma.category.findFirst({
-    where: { namaKategori: parsed.data.namaKategori, id: { not: id } },
+    where: { namaKategori: parsed.data.namaKategori, bengkelId: req.bengkelId, id: { not: id } },
   });
   if (dup) {
     return res.status(422).render('master/categories/edit', {
@@ -102,10 +112,10 @@ router.post('/categories/:id/update', async (req, res) => {
   res.redirect('/categories');
 });
 
-router.post('/categories/:id/delete', async (req, res) => {
+router.post('/categories/:id/delete', requirePermission('manageMaster'), async (req, res) => {
   const id = toInt(req.params.id);
-  const category = await prisma.category.findUnique({
-    where: { id },
+  const category = await prisma.category.findFirst({
+    where: { id, bengkelId: req.bengkelId },
     include: { _count: { select: { spareParts: true } } },
   });
   if (!category) {

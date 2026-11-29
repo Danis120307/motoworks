@@ -1,7 +1,7 @@
 # Blueprint Sistem Manajemen Stok & Laporan Keuangan Bengkel Motor
 
 **Stack:** Node.js (Express) + Database Relasional (PostgreSQL/MySQL)
-**Pengguna:** Owner/Pemilik Bengkel (single role, single lokasi)
+**Pengguna:** Multi-bengkel (SaaS); satu akun satu bengkel; role owner, admin, kasir, mekanik
 **Cakupan:** Manajemen Stok Sparepart, Transaksi Service, Laporan Keuangan (Pendapatan & Pengeluaran)
 
 ---
@@ -10,8 +10,8 @@
 
 | Aspek | Keterangan |
 |---|---|
-| Skala | 1 bengkel, 1 lokasi |
-| Pengguna | Owner (akses penuh) — role lain bisa ditambah belakangan (kasir/mekanik) |
+| Skala | Banyak bengkel, satu lokasi per bengkel; data terisolasi per `bengkelId` |
+| Pengguna | Owner/Admin/Kasir/Mekanik; registrasi bengkel mandiri; manajemen user per bengkel |
 | Modul | Master Data, Stok Sparepart, Transaksi Service, Kasir/Penjualan, Keuangan & Laporan |
 | Output laporan | Laporan pendapatan, pengeluaran, laba rugi, stok, kartu stok |
 
@@ -51,8 +51,9 @@
 
 ### 2.5 Modul Pengaturan
 - Profil bengkel
-- Manajemen user (jika nanti ditambah role lain)
-- Backup data
+- Manajemen user (owner/admin/kasir/mekanik, nonaktifkan user, reset password)
+- Profil bengkel per tenant
+- Backup data (operator/CLI; tidak diekspos ke tenant biasa)
 
 ---
 

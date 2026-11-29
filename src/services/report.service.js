@@ -46,10 +46,12 @@ export function resolvePeriod(query = {}) {
   };
 }
 
-export async function labaRugi({ start, end }) {
+export async function labaRugi({ bengkelId, start, end }) {
+  const tenantId = Number(bengkelId);
+
   const [payments, expenses] = await Promise.all([
     prisma.payment.findMany({
-      where: { tanggalBayar: { gte: start, lte: end } },
+      where: { bengkelId: tenantId, tanggalBayar: { gte: start, lte: end } },
       include: {
         serviceOrder: {
           select: { nomorOrder: true, customer: { select: { nama: true } } },
@@ -58,7 +60,7 @@ export async function labaRugi({ start, end }) {
       orderBy: { tanggalBayar: 'asc' },
     }),
     prisma.expense.findMany({
-      where: { tanggal: { gte: start, lte: end } },
+      where: { bengkelId: tenantId, tanggal: { gte: start, lte: end } },
       orderBy: { tanggal: 'asc' },
     }),
   ]);
@@ -98,9 +100,12 @@ export async function labaRugi({ start, end }) {
   };
 }
 
-export async function itemTerlaris({ start, end, take = 10 }) {
+export async function itemTerlaris({ bengkelId, start, end, take = 10 }) {
+  const tenantId = Number(bengkelId);
+
   const orderWhere = {
     serviceOrder: {
+      bengkelId: tenantId,
       tanggalMasuk: { gte: start, lte: end },
       statusOrder: { not: 'dibatalkan' },
     },
@@ -128,11 +133,11 @@ export async function itemTerlaris({ start, end, take = 10 }) {
 
   const [parts, types] = await Promise.all([
     prisma.sparePart.findMany({
-      where: { id: { in: partIds } },
+      where: { bengkelId: tenantId, id: { in: partIds } },
       select: { id: true, nama: true, kodeItem: true },
     }),
     prisma.serviceType.findMany({
-      where: { id: { in: typeIds } },
+      where: { bengkelId: tenantId, id: { in: typeIds } },
       select: { id: true, namaLayanan: true },
     }),
   ]);
@@ -155,8 +160,10 @@ export async function itemTerlaris({ start, end, take = 10 }) {
   };
 }
 
-export async function stokReport() {
+export async function stokReport(bengkelId) {
+  const tenantId = Number(bengkelId);
   const parts = await prisma.sparePart.findMany({
+    where: { bengkelId: tenantId },
     include: { category: true },
     orderBy: { nama: 'asc' },
   });
@@ -178,27 +185,28 @@ export async function stokReport() {
   };
 }
 
-export async function kasReport(day) {
+export async function kasReport(bengkelId, day) {
+  const tenantId = Number(bengkelId);
   const start = startOfDay(day);
   const end = endOfDay(day);
 
   const [payments, expenses, pastPayments, pastExpenses] = await Promise.all([
     prisma.payment.findMany({
-      where: { tanggalBayar: { gte: start, lte: end } },
+      where: { bengkelId: tenantId, tanggalBayar: { gte: start, lte: end } },
       include: { serviceOrder: { select: { nomorOrder: true } } },
       orderBy: { tanggalBayar: 'asc' },
     }),
     prisma.expense.findMany({
-      where: { tanggal: { gte: start, lte: end } },
+      where: { bengkelId: tenantId, tanggal: { gte: start, lte: end } },
       orderBy: { tanggal: 'asc' },
     }),
     prisma.payment.aggregate({
       _sum: { jumlahBayar: true },
-      where: { tanggalBayar: { lt: start } },
+      where: { bengkelId: tenantId, tanggalBayar: { lt: start } },
     }),
     prisma.expense.aggregate({
       _sum: { jumlah: true },
-      where: { tanggal: { lt: start } },
+      where: { bengkelId: tenantId, tanggal: { lt: start } },
     }),
   ]);
 
@@ -241,7 +249,8 @@ export async function kasReport(day) {
 
 const monthShort = new Intl.DateTimeFormat('id-ID', { month: 'short' });
 
-export async function dashboardData() {
+export async function dashboardData(bengkelId) {
+  const tenantId = Number(bengkelId);
   const now = new Date();
 
   const [
@@ -255,43 +264,49 @@ export async function dashboardData() {
   ] = await Promise.all([
     prisma.payment.aggregate({
       _sum: { jumlahBayar: true },
-      where: { tanggalBayar: { gte: startOfDay(now), lte: endOfDay(now) } },
+      where: { bengkelId: tenantId, tanggalBayar: { gte: startOfDay(now), lte: endOfDay(now) } },
     }),
     prisma.payment.aggregate({
       _sum: { jumlahBayar: true },
-      where: { tanggalBayar: { gte: startOfMonth(now), lte: endOfMonth(now) } },
+      where: { bengkelId: tenantId, tanggalBayar: { gte: startOfMonth(now), lte: endOfMonth(now) } },
     }),
     prisma.expense.aggregate({
       _sum: { jumlah: true },
-      where: { tanggal: { gte: startOfMonth(now), lte: endOfMonth(now) } },
+      where: { bengkelId: tenantId, tanggal: { gte: startOfMonth(now), lte: endOfMonth(now) } },
     }),
-    prisma.serviceOrder.count({ where: { statusOrder: { in: ['menunggu', 'dikerjakan'] } } }),
-    prisma.sparePart.findMany({ select: { stokSaatIni: true, stokMinimum: true } }),
+    prisma.serviceOrder.count({
+      where: { bengkelId: tenantId, statusOrder: { in: ['menunggu', 'dikerjakan'] } },
+    }),
+    prisma.sparePart.findMany({
+      where: { bengkelId: tenantId },
+      select: { stokSaatIni: true, stokMinimum: true },
+    }),
     prisma.serviceOrder.findMany({
+      where: { bengkelId: tenantId },
       orderBy: { tanggalMasuk: 'desc' },
       take: 6,
       include: { customer: true, payments: true },
     }),
-    itemTerlaris({ start: startOfMonth(now), end: endOfMonth(now), take: 5 }),
+    itemTerlaris({ bengkelId: tenantId, start: startOfMonth(now), end: endOfMonth(now), take: 5 }),
   ]);
 
   const start30 = startOfDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 29));
 
   const [p30, e30, pYear, eYear] = await Promise.all([
     prisma.payment.findMany({
-      where: { tanggalBayar: { gte: start30 } },
+      where: { bengkelId: tenantId, tanggalBayar: { gte: start30 } },
       select: { tanggalBayar: true, jumlahBayar: true },
     }),
     prisma.expense.findMany({
-      where: { tanggal: { gte: start30 } },
+      where: { bengkelId: tenantId, tanggal: { gte: start30 } },
       select: { tanggal: true, jumlah: true },
     }),
     prisma.payment.findMany({
-      where: { tanggalBayar: { gte: startOfYear(now), lte: endOfYear(now) } },
+      where: { bengkelId: tenantId, tanggalBayar: { gte: startOfYear(now), lte: endOfYear(now) } },
       select: { tanggalBayar: true, jumlahBayar: true },
     }),
     prisma.expense.findMany({
-      where: { tanggal: { gte: startOfYear(now), lte: endOfYear(now) } },
+      where: { bengkelId: tenantId, tanggal: { gte: startOfYear(now), lte: endOfYear(now) } },
       select: { tanggal: true, jumlah: true },
     }),
   ]);

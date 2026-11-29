@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { prisma, loginAgent, uid } from './helpers.js';
+import { prisma, loginAgent, uid, TEST_BENGKEL_ID } from './helpers.js';
 
 describe('master data', () => {
   it('membuat kategori baru', async () => {
@@ -10,7 +10,7 @@ describe('master data', () => {
     expect(res.status).toBe(302);
     expect(res.headers.location).toBe('/categories');
 
-    const found = await prisma.category.findUnique({ where: { namaKategori: nama } });
+    const found = await prisma.category.findFirst({ where: { namaKategori: nama, bengkelId: TEST_BENGKEL_ID } });
     expect(found).not.toBeNull();
   });
 
@@ -48,7 +48,7 @@ describe('master data', () => {
 
     expect(res.status).toBe(302);
 
-    const part = await prisma.sparePart.findUnique({ where: { kodeItem: kode } });
+    const part = await prisma.sparePart.findFirst({ where: { kodeItem: kode, bengkelId: TEST_BENGKEL_ID } });
     expect(part).not.toBeNull();
     expect(part.stokSaatIni).toBe(10);
 

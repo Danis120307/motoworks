@@ -6,6 +6,11 @@
     </a>
   </div>
 
+  <div class="border-b border-hairline px-4 py-3">
+    <p class="label-mono">Bengkel</p>
+    <p class="mt-1 truncate text-[14px] font-semibold text-ink"><%= bengkel ? bengkel.nama : appName %></p>
+  </div>
+
   <nav id="sidebarNav" class="relative flex-1 overflow-y-auto px-2.5 pb-6">
     <p class="nav-section">Utama</p>
     <a href="/" class="nav-link <%= active === 'dashboard' ? 'nav-link-active' : '' %>">
@@ -40,10 +45,14 @@
       <%- include('icon', { name: 'customers' }) %> Pelanggan
     </a>
 
+    <% if (can('manageExpenses') || can('viewReports')) { %>
     <p class="nav-section">Keuangan</p>
+    <% if (can('manageExpenses')) { %>
     <a href="/expenses" class="nav-link <%= active === 'expenses' ? 'nav-link-active' : '' %>">
       <%- include('icon', { name: 'expenses' }) %> Pengeluaran
     </a>
+    <% } %>
+    <% if (can('viewReports')) { %>
     <a href="/reports/laba-rugi" class="nav-link <%= active === 'reports-laba-rugi' ? 'nav-link-active' : '' %>">
       <%- include('icon', { name: 'reports' }) %> Laba Rugi
     </a>
@@ -53,15 +62,27 @@
     <a href="/reports/kas" class="nav-link <%= active === 'reports-kas' ? 'nav-link-active' : '' %>">
       <%- include('icon', { name: 'kas' }) %> Buku Kas
     </a>
+    <% } %>
+    <% } %>
 
+    <% if (can('manageSettings') || can('manageUsers')) { %>
     <p class="nav-section">Sistem</p>
+    <% if (can('manageSettings')) { %>
     <a href="/settings" class="nav-link <%= active === 'settings' ? 'nav-link-active' : '' %>">
       <%- include('icon', { name: 'settings' }) %> Pengaturan
     </a>
+    <% } %>
+    <% if (can('manageUsers')) { %>
+    <a href="/settings/users" class="nav-link <%= active === 'settings' ? 'nav-link-active' : '' %>">
+      <%- include('icon', { name: 'users' }) %> Pengguna
+    </a>
+    <% } %>
+    <% } %>
   </nav>
 
   <div class="border-t border-hairline p-4">
     <p class="label-mono">Masuk sebagai</p>
     <p class="mt-1 truncate text-[14px] text-ink"><%= user ? user.nama : 'Tamu' %></p>
+    <% if (user) { %><p class="font-mono text-[10px] tracking-wider text-mute uppercase"><%= roleLabel(user.role) %></p><% } %>
   </div>
 </aside>

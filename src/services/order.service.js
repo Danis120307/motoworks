@@ -26,38 +26,68 @@ async function recalcTotals(tx, orderId) {
   });
 }
 
-export async function createOrder({ customerId, userId, keluhan, mekanik, tanggalMasuk }) {
-  const date = tanggalMasuk ?? new Date();
-
-  return prisma.$transaction(async (tx) => {
-    const count = await tx.serviceOrder.count({
-      where: { tanggalMasuk: { gte: startOfDay(date), lte: endOfDay(date) } },
-    });
-    const nomorOrder = `ORD-${toYmd(date).replace(/-/g, '')}-${String(count + 1).padStart(3, '0')}`;
-
-    return tx.serviceOrder.create({
-      data: {
-        nomorOrder,
-        customerId: customerId ?? null,
-        userId,
-        keluhan: keluhan || null,
-        mekanik: mekanik || null,
-        ...(tanggalMasuk ? { tanggalMasuk } : {}),
-      },
-    });
-  });
+function assertQty(qty) {
+  if (!Number.isInteger(qty) || qty < 1) throw new OrderError('Jumlah minimal 1.');
 }
 
-export async function addItem({ orderId, tipeItem, sparePartId, serviceTypeId, qty }) {
+export async function createOrder({ bengkelId, customerId, userId, keluhan, mekanik, tanggalMasuk }) {
+  const date = tanggalMasuk ?? new Date();
+  const tenantId = Number(bengkelId);
+
+  if (customerId) {
+    const customer = await prisma.customer.findFirst({
+      where: { id: Number(customerId), bengkelId: tenantId },
+      select: { id: true },
+    });
+    if (!customer) throw new OrderError('Pelanggan tidak ditemukan.');
+  }
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const count = await tx.serviceOrder.count({
+          where: {
+            bengkelId: tenantId,
+            tanggalMasuk: { gte: startOfDay(date), lte: endOfDay(date) },
+          },
+        });
+        const nomorOrder = `ORD-${toYmd(date).replace(/-/g, '')}-${String(count + 1 + attempt).padStart(3, '0')}`;
+
+        return tx.serviceOrder.create({
+          data: {
+            nomorOrder,
+            bengkelId: tenantId,
+            customerId: customerId ? Number(customerId) : null,
+            userId,
+            keluhan: keluhan || null,
+            mekanik: mekanik || null,
+            ...(tanggalMasuk ? { tanggalMasuk } : {}),
+          },
+        });
+      });
+    } catch (err) {
+      if (err?.code === 'P2002' && attempt < 2) continue;
+      throw err;
+    }
+  }
+
+  throw new OrderError('Gagal membuat nomor order. Coba lagi.');
+}
+
+export async function addItem({ bengkelId, orderId, tipeItem, sparePartId, serviceTypeId, qty }) {
+  const tenantId = Number(bengkelId);
+  const orderKey = Number(orderId);
+  assertQty(qty);
+
   return prisma.$transaction(async (tx) => {
-    const order = await tx.serviceOrder.findUnique({ where: { id: orderId } });
+    const order = await tx.serviceOrder.findFirst({ where: { id: orderKey, bengkelId: tenantId } });
     if (!order) throw new OrderError('Order tidak ditemukan.');
     if (LOCKED_STATUSES.includes(order.statusOrder)) {
       throw new OrderError(`Order berstatus "${order.statusOrder}" tidak dapat diubah.`);
     }
 
     if (tipeItem === 'sparepart') {
-      const part = await tx.sparePart.findUnique({ where: { id: sparePartId } });
+      const part = await tx.sparePart.findFirst({ where: { id: Number(sparePartId), bengkelId: tenantId } });
       if (!part) throw new OrderError('Sparepart tidak ditemukan.');
       if (part.stokSaatIni < qty) {
         throw new OrderError(`Stok ${part.nama} tidak cukup (tersedia ${part.stokSaatIni}).`);
@@ -65,9 +95,9 @@ export async function addItem({ orderId, tipeItem, sparePartId, serviceTypeId, q
 
       const item = await tx.serviceOrderItem.create({
         data: {
-          serviceOrderId: orderId,
+          serviceOrderId: orderKey,
           tipeItem: 'sparepart',
-          sparePartId,
+          sparePartId: part.id,
           qty,
           hargaSatuan: part.hargaJual,
           subtotal: part.hargaJual * qty,
@@ -75,40 +105,43 @@ export async function addItem({ orderId, tipeItem, sparePartId, serviceTypeId, q
       });
 
       await tx.sparePart.update({
-        where: { id: sparePartId },
+        where: { id: part.id },
         data: { stokSaatIni: { decrement: qty } },
       });
 
       await tx.stockMovement.create({
         data: {
-          sparePartId,
-          serviceOrderId: orderId,
+          bengkelId: tenantId,
+          sparePartId: part.id,
+          serviceOrderId: orderKey,
           tipe: 'keluar',
           jumlah: qty,
           keterangan: `Pemakaian order ${order.nomorOrder}`,
         },
       });
 
-      await recalcTotals(tx, orderId);
+      await recalcTotals(tx, orderKey);
       return item;
     }
 
     if (tipeItem === 'jasa') {
-      const service = await tx.serviceType.findUnique({ where: { id: serviceTypeId } });
+      const service = await tx.serviceType.findFirst({
+        where: { id: Number(serviceTypeId), bengkelId: tenantId },
+      });
       if (!service) throw new OrderError('Jenis layanan tidak ditemukan.');
 
       const item = await tx.serviceOrderItem.create({
         data: {
-          serviceOrderId: orderId,
+          serviceOrderId: orderKey,
           tipeItem: 'jasa',
-          serviceTypeId,
+          serviceTypeId: service.id,
           qty,
           hargaSatuan: service.hargaJasa,
           subtotal: service.hargaJasa * qty,
         },
       });
 
-      await recalcTotals(tx, orderId);
+      await recalcTotals(tx, orderKey);
       return item;
     }
 
@@ -116,18 +149,21 @@ export async function addItem({ orderId, tipeItem, sparePartId, serviceTypeId, q
   });
 }
 
-export async function removeItem({ orderId, itemId }) {
+export async function removeItem({ bengkelId, orderId, itemId }) {
+  const tenantId = Number(bengkelId);
+  const orderKey = Number(orderId);
+
   return prisma.$transaction(async (tx) => {
-    const order = await tx.serviceOrder.findUnique({ where: { id: orderId } });
+    const order = await tx.serviceOrder.findFirst({ where: { id: orderKey, bengkelId: tenantId } });
     if (!order) throw new OrderError('Order tidak ditemukan.');
     if (LOCKED_STATUSES.includes(order.statusOrder)) {
       throw new OrderError(`Order berstatus "${order.statusOrder}" tidak dapat diubah.`);
     }
 
-    const item = await tx.serviceOrderItem.findUnique({ where: { id: itemId } });
-    if (!item || item.serviceOrderId !== orderId) throw new OrderError('Item tidak ditemukan.');
+    const item = await tx.serviceOrderItem.findFirst({ where: { id: Number(itemId), serviceOrderId: orderKey } });
+    if (!item) throw new OrderError('Item tidak ditemukan.');
 
-    await tx.serviceOrderItem.delete({ where: { id: itemId } });
+    await tx.serviceOrderItem.delete({ where: { id: item.id } });
 
     if (item.tipeItem === 'sparepart' && item.sparePartId) {
       await tx.sparePart.update({
@@ -137,8 +173,9 @@ export async function removeItem({ orderId, itemId }) {
 
       await tx.stockMovement.create({
         data: {
+          bengkelId: tenantId,
           sparePartId: item.sparePartId,
-          serviceOrderId: orderId,
+          serviceOrderId: orderKey,
           tipe: 'masuk',
           jumlah: item.qty,
           keterangan: `Batal item order ${order.nomorOrder}`,
@@ -146,14 +183,17 @@ export async function removeItem({ orderId, itemId }) {
       });
     }
 
-    await recalcTotals(tx, orderId);
+    await recalcTotals(tx, orderKey);
   });
 }
 
-export async function updateStatus({ orderId, status }) {
+export async function updateStatus({ bengkelId, orderId, status }) {
+  const tenantId = Number(bengkelId);
+  const orderKey = Number(orderId);
+
   return prisma.$transaction(async (tx) => {
-    const order = await tx.serviceOrder.findUnique({
-      where: { id: orderId },
+    const order = await tx.serviceOrder.findFirst({
+      where: { id: orderKey, bengkelId: tenantId },
       include: { items: true },
     });
     if (!order) throw new OrderError('Order tidak ditemukan.');
@@ -173,8 +213,9 @@ export async function updateStatus({ orderId, status }) {
 
           await tx.stockMovement.create({
             data: {
+              bengkelId: tenantId,
               sparePartId: item.sparePartId,
-              serviceOrderId: orderId,
+              serviceOrderId: orderKey,
               tipe: 'masuk',
               jumlah: item.qty,
               keterangan: `Pembatalan order ${order.nomorOrder}`,
@@ -184,14 +225,17 @@ export async function updateStatus({ orderId, status }) {
       }
     }
 
-    return tx.serviceOrder.update({ where: { id: orderId }, data: { statusOrder: status } });
+    return tx.serviceOrder.update({ where: { id: orderKey }, data: { statusOrder: status } });
   });
 }
 
-export async function recordPayment({ orderId, jumlahBayar, metodeBayar }) {
+export async function recordPayment({ bengkelId, orderId, jumlahBayar, metodeBayar }) {
+  const tenantId = Number(bengkelId);
+  const orderKey = Number(orderId);
+
   return prisma.$transaction(async (tx) => {
-    const order = await tx.serviceOrder.findUnique({
-      where: { id: orderId },
+    const order = await tx.serviceOrder.findFirst({
+      where: { id: orderKey, bengkelId: tenantId },
       include: { payments: true },
     });
     if (!order) throw new OrderError('Order tidak ditemukan.');
@@ -204,20 +248,22 @@ export async function recordPayment({ orderId, jumlahBayar, metodeBayar }) {
 
     const sudahBayar = order.payments.reduce((acc, p) => acc + p.jumlahBayar, 0);
     const sisa = order.totalKeseluruhan - sudahBayar;
+    if (!Number.isInteger(jumlahBayar) || jumlahBayar < 1) throw new OrderError('Jumlah bayar minimal 1.');
     if (jumlahBayar > sisa) {
       throw new OrderError(`Jumlah bayar melebihi sisa tagihan (sisa ${sisa}).`);
     }
 
     const payment = await tx.payment.create({
       data: {
-        serviceOrderId: orderId,
+        bengkelId: tenantId,
+        serviceOrderId: orderKey,
         jumlahBayar,
         metodeBayar: metodeBayar || 'Tunai',
       },
     });
 
     if (sudahBayar + jumlahBayar >= order.totalKeseluruhan) {
-      await tx.serviceOrder.update({ where: { id: orderId }, data: { statusOrder: 'dibayar' } });
+      await tx.serviceOrder.update({ where: { id: orderKey }, data: { statusOrder: 'dibayar' } });
     }
 
     return payment;

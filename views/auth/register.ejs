@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daftar Bengkel · Motoworks</title>
+  <link rel="stylesheet" href="/css/output.css">
+</head>
+<body class="flex min-h-[100dvh] items-center justify-center px-4 py-10">
+  <div class="w-full max-w-md">
+    <div class="mb-8">
+      <div class="mb-6 h-1 w-full rounded-full bg-gradient-to-r from-hero-warm via-hero-glow to-hero-pink"></div>
+      <p class="font-mono text-[12px] font-semibold tracking-[0.3em] text-primary uppercase">Motoworks</p>
+      <h1 class="mt-2 text-[28px] leading-tight">Daftar Bengkel</h1>
+      <p class="mt-2 text-[14px] text-ash">Buat bengkel baru. Kamu akan menjadi owner dan bisa menambah pengguna.</p>
+    </div>
+
+    <% if (disabled) { %>
+    <div class="rounded-md border border-danger/20 border-l-[3px] border-l-danger bg-danger/10 px-4 py-3 text-[14px] text-danger">
+      Pendaftaran baru sedang ditutup.
+    </div>
+    <% } else { %>
+    <form method="post" action="/register" class="card space-y-4">
+      <% if (error) { %>
+      <div class="rounded-md border border-danger/20 border-l-[3px] border-l-danger bg-danger/10 px-4 py-3 text-[14px] text-danger">
+        <%= error %>
+      </div>
+      <% } %>
+
+      <div>
+        <label class="label-mono" for="namaBengkel">Nama Bengkel</label>
+        <input class="input mt-1.5" id="namaBengkel" name="namaBengkel" value="<%= values.namaBengkel || '' %>" required maxlength="100">
+        <% if (errors.namaBengkel) { %><p class="error-text"><%= errors.namaBengkel[0] %></p><% } %>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label class="label-mono" for="alamat">Alamat</label>
+          <input class="input mt-1.5" id="alamat" name="alamat" value="<%= values.alamat || '' %>">
+          <% if (errors.alamat) { %><p class="error-text"><%= errors.alamat[0] %></p><% } %>
+        </div>
+        <div>
+          <label class="label-mono" for="telepon">Telepon</label>
+          <input class="input mt-1.5" id="telepon" name="telepon" value="<%= values.telepon || '' %>">
+          <% if (errors.telepon) { %><p class="error-text"><%= errors.telepon[0] %></p><% } %>
+        </div>
+      </div>
+
+      <div>
+        <label class="label-mono" for="nama">Nama Kamu</label>
+        <input class="input mt-1.5" id="nama" name="nama" value="<%= values.nama || '' %>" required maxlength="100">
+        <% if (errors.nama) { %><p class="error-text"><%= errors.nama[0] %></p><% } %>
+      </div>
+
+      <div>
+        <label class="label-mono" for="email">Email</label>
+        <input class="input mt-1.5" type="email" id="email" name="email" value="<%= values.email || '' %>" required maxlength="120">
+        <% if (errors.email) { %><p class="error-text"><%= errors.email[0] %></p><% } %>
+      </div>
+
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div>
+          <label class="label-mono" for="password">Password</label>
+          <input class="input mt-1.5" type="password" id="password" name="password" placeholder="Minimal 8 karakter" required minlength="8">
+          <% if (errors.password) { %><p class="error-text"><%= errors.password[0] %></p><% } %>
+        </div>
+        <div>
+          <label class="label-mono" for="confirmPassword">Konfirmasi</label>
+          <input class="input mt-1.5" type="password" id="confirmPassword" name="confirmPassword" required minlength="8">
+          <% if (errors.confirmPassword) { %><p class="error-text"><%= errors.confirmPassword[0] %></p><% } %>
+        </div>
+      </div>
+
+      <button type="submit" class="btn btn-primary w-full">Daftar Bengkel</button>
+    </form>
+    <% } %>
+
+    <p class="mt-6 text-center text-[13px] text-ash">
+      Sudah punya akun? <a href="/login" class="font-semibold text-primary">Masuk</a>
+    </p>
+  </div>
+</body>
+</html>

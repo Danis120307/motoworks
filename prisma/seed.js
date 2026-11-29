@@ -1,37 +1,14 @@
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import { DEFAULT_CATEGORIES, DEFAULT_SERVICE_TYPES } from '../src/utils/constants.js';
 
 const prisma = new PrismaClient();
-
-const KATEGORI = [
-  'Oli & Pelumas',
-  'Ban & Velg',
-  'Kampas Rem',
-  'Aki & Kelistrikan',
-  'Mesin & CVT',
-  'Rantai & Gear',
-  'Filter & Busi',
-  'Body & Aksesoris',
-];
 
 const SUPPLIER = [
   { nama: 'CV Jaya Motor Parts', kontak: '0812-3456-7890', alamat: 'Jl. Raya Bekasi No. 12' },
   { nama: 'Toko Sparepart Sumber Rejeki', kontak: '0857-1122-3344', alamat: 'Jl. Industri No. 45' },
   { nama: 'Distributor Oli Nusantara', kontak: '021-555-0123', alamat: 'Jl. Mangga Dua Raya No. 8' },
-];
-
-const JENIS_LAYANAN = [
-  { namaLayanan: 'Ganti Oli Mesin', hargaJasa: 15000 },
-  { namaLayanan: 'Servis Ringan (Tune Up)', hargaJasa: 50000 },
-  { namaLayanan: 'Servis CVT', hargaJasa: 75000 },
-  { namaLayanan: 'Servis Besar (Turun Mesin)', hargaJasa: 350000 },
-  { namaLayanan: 'Ganti Kampas Rem', hargaJasa: 25000 },
-  { namaLayanan: 'Tambal Ban', hargaJasa: 15000 },
-  { namaLayanan: 'Ganti Ban', hargaJasa: 30000 },
-  { namaLayanan: 'Servis Kelistrikan', hargaJasa: 40000 },
-  { namaLayanan: 'Cuci Motor', hargaJasa: 15000 },
-  { namaLayanan: 'Pasang Aksesoris', hargaJasa: 20000 },
 ];
 
 const SPAREPART = [
@@ -54,55 +31,57 @@ const SPAREPART = [
 ];
 
 async function main() {
-  const ownerEmail = process.env.SEED_OWNER_EMAIL || 'owner@motoworks.local';
-  await prisma.user.upsert({
-    where: { email: ownerEmail },
-    update: {},
-    create: {
-      nama: 'Owner',
-      email: ownerEmail,
-      passwordHash: await bcrypt.hash(process.env.SEED_OWNER_PASSWORD || 'owner123', 10),
-      role: 'owner',
-    },
-  });
+  const ownerEmail = (process.env.SEED_OWNER_EMAIL || 'owner@motoworks.local').trim().toLowerCase();
+  const bengkelId = 1;
 
-  await prisma.setting.upsert({
-    where: { id: 1 },
+  await prisma.bengkel.upsert({
+    where: { id: bengkelId },
     update: {},
     create: {
-      id: 1,
-      namaBengkel: 'Bengkel Motoworks',
+      id: bengkelId,
+      nama: 'Bengkel Motoworks',
       alamat: 'Jl. Merdeka No. 10, Jakarta',
       telepon: '0812-0000-1234',
       footerNota: 'Terima kasih atas kepercayaan Anda. Garansi jasa 7 hari.',
     },
   });
 
-  if ((await prisma.sparePart.count()) === 0) {
-    for (const nama of KATEGORI) {
-      await prisma.category.upsert({
-        where: { namaKategori: nama },
-        update: {},
-        create: { namaKategori: nama },
-      });
+  await prisma.user.upsert({
+    where: { email: ownerEmail },
+    update: {},
+    create: {
+      bengkelId,
+      nama: 'Owner',
+      email: ownerEmail,
+      passwordHash: await bcrypt.hash(process.env.SEED_OWNER_PASSWORD || 'owner123', 10),
+      role: 'owner',
+      aktif: true,
+    },
+  });
+
+  if ((await prisma.sparePart.count({ where: { bengkelId } })) === 0) {
+    for (const namaKategori of DEFAULT_CATEGORIES) {
+      const found = await prisma.category.findFirst({ where: { namaKategori, bengkelId } });
+      if (!found) await prisma.category.create({ data: { namaKategori, bengkelId } });
     }
 
     for (const s of SUPPLIER) {
-      const found = await prisma.supplier.findFirst({ where: { nama: s.nama } });
-      if (!found) await prisma.supplier.create({ data: s });
+      const found = await prisma.supplier.findFirst({ where: { nama: s.nama, bengkelId } });
+      if (!found) await prisma.supplier.create({ data: { ...s, bengkelId } });
     }
 
-    for (const j of JENIS_LAYANAN) {
-      const found = await prisma.serviceType.findFirst({ where: { namaLayanan: j.namaLayanan } });
-      if (!found) await prisma.serviceType.create({ data: j });
+    for (const j of DEFAULT_SERVICE_TYPES) {
+      const found = await prisma.serviceType.findFirst({ where: { namaLayanan: j.namaLayanan, bengkelId } });
+      if (!found) await prisma.serviceType.create({ data: { ...j, bengkelId } });
     }
 
-    const categories = await prisma.category.findMany();
+    const categories = await prisma.category.findMany({ where: { bengkelId } });
     const categoryIdByName = new Map(categories.map((c) => [c.namaKategori, c.id]));
 
     for (const [kode, nama, kategori, satuan, beli, jual, stok, min] of SPAREPART) {
       const part = await prisma.sparePart.create({
         data: {
+          bengkelId,
           kodeItem: kode,
           nama,
           categoryId: categoryIdByName.get(kategori) ?? null,
@@ -115,6 +94,7 @@ async function main() {
       });
       await prisma.stockMovement.create({
         data: {
+          bengkelId,
           sparePartId: part.id,
           tipe: 'masuk',
           jumlah: stok,
@@ -123,7 +103,7 @@ async function main() {
       });
     }
 
-    console.log(`Seed selesai: ${KATEGORI.length} kategori, ${JENIS_LAYANAN.length} jenis layanan, ${SPAREPART.length} sparepart.`);
+    console.log(`Seed selesai: ${DEFAULT_CATEGORIES.length} kategori, ${DEFAULT_SERVICE_TYPES.length} jenis layanan, ${SPAREPART.length} sparepart.`);
   } else {
     console.log('Data sparepart sudah ada — seed contoh dilewati.');
   }

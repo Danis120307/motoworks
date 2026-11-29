@@ -2,11 +2,13 @@
 
 <div class="flex flex-wrap items-center justify-between gap-3">
   <div class="flex flex-wrap gap-2">
+    <% if (can('manageStock')) { %>
     <a href="/stock/masuk" class="btn btn-primary btn-sm">
       <%- include('../partials/icon', { name: 'plus', className: 'h-4 w-4' }) %> Stok Masuk
     </a>
     <a href="/stock/keluar" class="btn btn-secondary btn-sm">Stok Keluar</a>
     <a href="/stock/opname" class="btn btn-secondary btn-sm">Stok Opname</a>
+    <% } %>
   </div>
   <% if (lowStock.length) { %>
   <a href="/spareparts?menipis=1" class="badge bg-warning/15 text-warning">

@@ -6,9 +6,11 @@
       <h2 class="text-[18px]">Daftar Order Service</h2>
       <span class="label-mono"><%= pagination.total %> order</span>
     </div>
+    <% if (can('manageOrders')) { %>
     <a href="/orders/new" class="btn btn-primary btn-sm">
       <%- include('../partials/icon', { name: 'plus', className: 'h-4 w-4' }) %> Buat Order
     </a>
+    <% } %>
   </div>
 
   <div class="border-b border-hairline px-5 py-4">

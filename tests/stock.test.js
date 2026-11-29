@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { prisma, createTestSparepart } from './helpers.js';
+import { prisma, createTestSparepart, TEST_BENGKEL_ID } from './helpers.js';
 import { recordStockIn, recordStockOut, recordOpname, StockError } from '../src/services/stock.service.js';
 
 describe('manajemen stok', () => {
@@ -7,6 +7,7 @@ describe('manajemen stok', () => {
     const part = await createTestSparepart({ stok: 4 });
 
     await recordStockIn({
+      bengkelId: TEST_BENGKEL_ID,
       supplierId: null,
       tanggal: new Date(),
       keterangan: 'Uji',
@@ -27,9 +28,10 @@ describe('manajemen stok', () => {
 
   it('stok masuk berbayar mencatat pengeluaran otomatis', async () => {
     const part = await createTestSparepart({ stok: 0 });
-    const before = await prisma.expense.count();
+    const before = await prisma.expense.count({ where: { bengkelId: TEST_BENGKEL_ID } });
 
     await recordStockIn({
+      bengkelId: TEST_BENGKEL_ID,
       supplierId: null,
       tanggal: new Date(),
       keterangan: 'Uji beli',
@@ -37,7 +39,7 @@ describe('manajemen stok', () => {
       items: [{ sparePartId: part.id, qty: 2, hargaBeli: 50000 }],
     });
 
-    expect(await prisma.expense.count()).toBe(before + 1);
+    expect(await prisma.expense.count({ where: { bengkelId: TEST_BENGKEL_ID } })).toBe(before + 1);
     const expense = await prisma.expense.findFirst({
       where: { keterangan: 'Uji beli' },
       orderBy: { id: 'desc' },
@@ -49,7 +51,13 @@ describe('manajemen stok', () => {
   it('stok keluar mengurangi stok', async () => {
     const part = await createTestSparepart({ stok: 7 });
 
-    await recordStockOut({ sparePartId: part.id, qty: 3, tanggal: new Date(), keterangan: 'Uji' });
+    await recordStockOut({
+      bengkelId: TEST_BENGKEL_ID,
+      sparePartId: part.id,
+      qty: 3,
+      tanggal: new Date(),
+      keterangan: 'Uji',
+    });
 
     expect((await prisma.sparePart.findUnique({ where: { id: part.id } })).stokSaatIni).toBe(4);
   });
@@ -58,7 +66,13 @@ describe('manajemen stok', () => {
     const part = await createTestSparepart({ stok: 2 });
 
     await expect(
-      recordStockOut({ sparePartId: part.id, qty: 5, tanggal: new Date(), keterangan: 'Uji' }),
+      recordStockOut({
+        bengkelId: TEST_BENGKEL_ID,
+        sparePartId: part.id,
+        qty: 5,
+        tanggal: new Date(),
+        keterangan: 'Uji',
+      }),
     ).rejects.toThrow(StockError);
     expect((await prisma.sparePart.findUnique({ where: { id: part.id } })).stokSaatIni).toBe(2);
   });
@@ -67,6 +81,7 @@ describe('manajemen stok', () => {
     const part = await createTestSparepart({ stok: 10 });
 
     const changes = await recordOpname({
+      bengkelId: TEST_BENGKEL_ID,
       tanggal: new Date(),
       items: [{ sparePartId: part.id, stokFisik: 8 }],
     });

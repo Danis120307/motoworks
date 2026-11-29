@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Nota <%= order.nomorOrder %> · <%= settings.namaBengkel %></title>
+  <title>Nota <%= order.nomorOrder %> · <%= settings.nama %></title>
   <link rel="stylesheet" href="/css/output.css">
   <style>
     @media print {
@@ -25,7 +25,7 @@
     <div class="flex items-start justify-between border-b-2 border-neutral-900 pb-4">
       <div>
         <p class="font-mono text-[13px] font-semibold tracking-[0.2em] uppercase">Motoworks</p>
-        <h1 class="mt-1 text-[22px] font-semibold"><%= settings.namaBengkel %></h1>
+        <h1 class="mt-1 text-[22px] font-semibold"><%= settings.nama %></h1>
         <% if (settings.alamat) { %><p class="text-[13px] text-neutral-600"><%= settings.alamat %></p><% } %>
         <% if (settings.telepon) { %><p class="font-mono text-[13px] text-neutral-600"><%= settings.telepon %></p><% } %>
       </div>

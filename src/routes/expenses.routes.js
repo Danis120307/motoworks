@@ -6,8 +6,11 @@ import { optionalText, moneyField } from '../utils/validators.js';
 import { toInt } from '../utils/parse.js';
 import { getPagination, paginationMeta } from '../utils/pagination.js';
 import { parseMonthInput, startOfMonth, endOfMonth, toYm } from '../utils/dates.js';
+import { requirePermission } from '../middlewares/access.js';
 
 const router = Router();
+
+router.use(requirePermission('manageExpenses'));
 
 const schema = z.object({
   kategori: z.enum(EXPENSE_CATEGORIES, {
@@ -19,7 +22,11 @@ const schema = z.object({
 
 async function renderIndex(res, { status = 200, errors = {}, values = {}, bulan } = {}) {
   const bulanDate = parseMonthInput(bulan);
-  const where = { tanggal: { gte: startOfMonth(bulanDate), lte: endOfMonth(bulanDate) } };
+  const bengkelId = res.req.bengkelId;
+  const where = {
+    bengkelId,
+    tanggal: { gte: startOfMonth(bulanDate), lte: endOfMonth(bulanDate) },
+  };
   const { page, limit, skip } = getPagination(res.req.query);
 
   const [total, expenses, agg] = await Promise.all([
@@ -62,6 +69,7 @@ router.post('/expenses', async (req, res) => {
 
   await prisma.expense.create({
     data: {
+      bengkelId: req.bengkelId,
       kategori: parsed.data.kategori,
       keterangan: parsed.data.keterangan,
       jumlah: parsed.data.jumlah,
@@ -75,7 +83,7 @@ router.post('/expenses', async (req, res) => {
 
 router.post('/expenses/:id/delete', async (req, res) => {
   const id = toInt(req.params.id);
-  const expense = await prisma.expense.findUnique({ where: { id } });
+  const expense = await prisma.expense.findFirst({ where: { id, bengkelId: req.bengkelId } });
   if (!expense) {
     res.flash('error', 'Pengeluaran tidak ditemukan.');
     return res.redirect('/expenses');

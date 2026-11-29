@@ -21,7 +21,7 @@ import {
   statusBadgeClass,
   movementBadgeClass,
 } from './utils/format.js';
-import { EXPENSE_CATEGORIES, PAYMENT_METHODS, ORDER_STATUSES } from './utils/constants.js';
+import { EXPENSE_CATEGORIES, PAYMENT_METHODS, ORDER_STATUSES, USER_ROLES, ROLE_LABELS } from './utils/constants.js';
 
 import authRoutes from './routes/auth.routes.js';
 import dashboardRoutes from './routes/dashboard.routes.js';
@@ -68,6 +68,8 @@ app.locals.movementBadgeClass = movementBadgeClass;
 app.locals.EXPENSE_CATEGORIES = EXPENSE_CATEGORIES;
 app.locals.PAYMENT_METHODS = PAYMENT_METHODS;
 app.locals.ORDER_STATUSES = ORDER_STATUSES;
+app.locals.USER_ROLES = USER_ROLES;
+app.locals.ROLE_LABELS = ROLE_LABELS;
 
 app.use('/', authRoutes);
 

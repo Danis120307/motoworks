@@ -13,6 +13,7 @@ import {
   OrderError,
 } from '../services/order.service.js';
 import { getSettings } from '../services/settings.service.js';
+import { requirePermission } from '../middlewares/access.js';
 
 const router = Router();
 
@@ -24,6 +25,7 @@ router.get('/orders', async (req, res) => {
   const q = trimmed(req.query.q);
 
   const where = {
+    bengkelId: req.bengkelId,
     ...(status ? { statusOrder: status } : {}),
     ...(q
       ? {
@@ -60,8 +62,9 @@ router.get('/orders', async (req, res) => {
   });
 });
 
-router.get('/orders/new', async (req, res) => {
+router.get('/orders/new', requirePermission('manageOrders'), async (req, res) => {
   const customers = await prisma.customer.findMany({
+    where: { bengkelId: req.bengkelId },
     orderBy: { nama: 'asc' },
   });
 
@@ -74,7 +77,7 @@ router.get('/orders/new', async (req, res) => {
   });
 });
 
-router.post('/orders', async (req, res) => {
+router.post('/orders', requirePermission('manageOrders'), async (req, res) => {
   let customerId = toNullableInt(req.body.customerId);
 
   if (!customerId) {
@@ -84,6 +87,7 @@ router.post('/orders', async (req, res) => {
     if (nama || platMotor) {
       const customer = await prisma.customer.create({
         data: {
+          bengkelId: req.bengkelId,
           nama: nama || null,
           noHp: trimmed(req.body.noHp) || null,
           platMotor: platMotor || null,
@@ -94,22 +98,29 @@ router.post('/orders', async (req, res) => {
     }
   }
 
-  const order = await createOrder({
-    customerId,
-    userId: req.user.id,
-    keluhan: trimmed(req.body.keluhan),
-    mekanik: trimmed(req.body.mekanik),
-    tanggalMasuk: req.body.tanggalMasuk ? parseDateInput(req.body.tanggalMasuk) : undefined,
-  });
+  try {
+    const order = await createOrder({
+      bengkelId: req.bengkelId,
+      customerId,
+      userId: req.user.id,
+      keluhan: trimmed(req.body.keluhan),
+      mekanik: trimmed(req.body.mekanik),
+      tanggalMasuk: req.body.tanggalMasuk ? parseDateInput(req.body.tanggalMasuk) : undefined,
+    });
 
-  res.flash('success', `Order ${order.nomorOrder} dibuat.`);
-  res.redirect(`/orders/${order.id}`);
+    res.flash('success', `Order ${order.nomorOrder} dibuat.`);
+    res.redirect(`/orders/${order.id}`);
+  } catch (err) {
+    if (!(err instanceof OrderError)) throw err;
+    res.flash('error', err.message);
+    res.redirect('/orders/new');
+  }
 });
 
 router.get('/orders/:id', async (req, res) => {
   const id = toInt(req.params.id);
-  const order = await prisma.serviceOrder.findUnique({
-    where: { id },
+  const order = await prisma.serviceOrder.findFirst({
+    where: { id, bengkelId: req.bengkelId },
     include: {
       customer: true,
       user: { select: { nama: true } },
@@ -123,9 +134,9 @@ router.get('/orders/:id', async (req, res) => {
   }
 
   const [spareparts, serviceTypes, settings] = await Promise.all([
-    prisma.sparePart.findMany({ orderBy: { nama: 'asc' } }),
-    prisma.serviceType.findMany({ orderBy: { namaLayanan: 'asc' } }),
-    getSettings(),
+    prisma.sparePart.findMany({ where: { bengkelId: req.bengkelId }, orderBy: { nama: 'asc' } }),
+    prisma.serviceType.findMany({ where: { bengkelId: req.bengkelId }, orderBy: { namaLayanan: 'asc' } }),
+    getSettings(req.bengkelId),
   ]);
 
   const sudahBayar = sumPayments(order.payments);
@@ -142,11 +153,12 @@ router.get('/orders/:id', async (req, res) => {
   });
 });
 
-router.post('/orders/:id/items', async (req, res) => {
+router.post('/orders/:id/items', requirePermission('manageOrders'), async (req, res) => {
   const orderId = toInt(req.params.id);
 
   try {
     await addItem({
+      bengkelId: req.bengkelId,
       orderId,
       tipeItem: req.body.tipeItem === 'jasa' ? 'jasa' : 'sparepart',
       sparePartId: toNullableInt(req.body.sparePartId),
@@ -162,12 +174,12 @@ router.post('/orders/:id/items', async (req, res) => {
   res.redirect(`/orders/${orderId}`);
 });
 
-router.post('/orders/:id/items/:itemId/delete', async (req, res) => {
+router.post('/orders/:id/items/:itemId/delete', requirePermission('manageOrders'), async (req, res) => {
   const orderId = toInt(req.params.id);
   const itemId = toInt(req.params.itemId);
 
   try {
-    await removeItem({ orderId, itemId });
+    await removeItem({ bengkelId: req.bengkelId, orderId, itemId });
     res.flash('success', 'Item dihapus, stok dikembalikan bila sparepart.');
   } catch (err) {
     if (!(err instanceof OrderError)) throw err;
@@ -177,11 +189,11 @@ router.post('/orders/:id/items/:itemId/delete', async (req, res) => {
   res.redirect(`/orders/${orderId}`);
 });
 
-router.post('/orders/:id/status', async (req, res) => {
+router.post('/orders/:id/status', requirePermission('updateOrderStatus'), async (req, res) => {
   const orderId = toInt(req.params.id);
 
   try {
-    await updateStatus({ orderId, status: trimmed(req.body.status) });
+    await updateStatus({ bengkelId: req.bengkelId, orderId, status: trimmed(req.body.status) });
     res.flash('success', 'Status order diperbarui.');
   } catch (err) {
     if (!(err instanceof OrderError)) throw err;
@@ -191,11 +203,12 @@ router.post('/orders/:id/status', async (req, res) => {
   res.redirect(`/orders/${orderId}`);
 });
 
-router.post('/orders/:id/payment', async (req, res) => {
+router.post('/orders/:id/payment', requirePermission('recordPayment'), async (req, res) => {
   const orderId = toInt(req.params.id);
 
   try {
     await recordPayment({
+      bengkelId: req.bengkelId,
       orderId,
       jumlahBayar: toInt(req.body.jumlahBayar, 0),
       metodeBayar: trimmed(req.body.metodeBayar) || 'Tunai',
@@ -212,8 +225,8 @@ router.post('/orders/:id/payment', async (req, res) => {
 router.get('/orders/:id/invoice', async (req, res) => {
   const id = toInt(req.params.id);
   const [order, settings] = await Promise.all([
-    prisma.serviceOrder.findUnique({
-      where: { id },
+    prisma.serviceOrder.findFirst({
+      where: { id, bengkelId: req.bengkelId },
       include: {
         customer: true,
         user: { select: { nama: true } },
@@ -221,7 +234,7 @@ router.get('/orders/:id/invoice', async (req, res) => {
         payments: { orderBy: { tanggalBayar: 'asc' } },
       },
     }),
-    getSettings(),
+    getSettings(req.bengkelId),
   ]);
 
   if (!order) {

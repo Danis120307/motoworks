@@ -4,12 +4,18 @@ import { toArray, toInt, toNullableInt, trimmed } from '../utils/parse.js';
 import { getPagination, paginationMeta } from '../utils/pagination.js';
 import { parseDateInput, startOfDay, endOfDay, toYmd } from '../utils/dates.js';
 import { recordStockIn, recordStockOut, recordOpname, StockError } from '../services/stock.service.js';
+import { requirePermission } from '../middlewares/access.js';
 
 const router = Router();
 
-const listSuppliers = () => prisma.supplier.findMany({ orderBy: { nama: 'asc' } });
-const listParts = () =>
-  prisma.sparePart.findMany({ include: { category: true }, orderBy: { nama: 'asc' } });
+const listSuppliers = (bengkelId) =>
+  prisma.supplier.findMany({ where: { bengkelId }, orderBy: { nama: 'asc' } });
+const listParts = (bengkelId) =>
+  prisma.sparePart.findMany({
+    where: { bengkelId },
+    include: { category: true },
+    orderBy: { nama: 'asc' },
+  });
 
 const emptyRow = () => ({ sparePartId: '', qty: '', hargaBeli: '' });
 
@@ -20,6 +26,7 @@ router.get('/stock', async (req, res) => {
   const end = req.query.end ? endOfDay(parseDateInput(req.query.end)) : null;
 
   const where = {
+    bengkelId: req.bengkelId,
     ...(tipe ? { tipe } : {}),
     ...(start || end
       ? { tanggal: { ...(start ? { gte: start } : {}), ...(end ? { lte: end } : {}) } }
@@ -39,7 +46,7 @@ router.get('/stock', async (req, res) => {
       skip,
       take: limit,
     }),
-    listParts(),
+    listParts(req.bengkelId),
   ]);
 
   const lowStock = allParts.filter((p) => p.stokSaatIni <= p.stokMinimum);
@@ -54,8 +61,11 @@ router.get('/stock', async (req, res) => {
   });
 });
 
-router.get('/stock/masuk', async (req, res) => {
-  const [suppliers, parts] = await Promise.all([listSuppliers(), listParts()]);
+router.get('/stock/masuk', requirePermission('manageStock'), async (req, res) => {
+  const [suppliers, parts] = await Promise.all([
+    listSuppliers(req.bengkelId),
+    listParts(req.bengkelId),
+  ]);
   res.render('stock/masuk', {
     title: 'Stok Masuk',
     active: 'stock',
@@ -67,7 +77,7 @@ router.get('/stock/masuk', async (req, res) => {
   });
 });
 
-router.post('/stock/masuk', async (req, res) => {
+router.post('/stock/masuk', requirePermission('manageStock'), async (req, res) => {
   const ids = toArray(req.body.sparePartId);
   const qtys = toArray(req.body.qty);
   const hargas = toArray(req.body.hargaBeli);
@@ -102,7 +112,10 @@ router.post('/stock/masuk', async (req, res) => {
   });
 
   if (messages.length || !items.length) {
-    const [suppliers, parts] = await Promise.all([listSuppliers(), listParts()]);
+    const [suppliers, parts] = await Promise.all([
+      listSuppliers(req.bengkelId),
+      listParts(req.bengkelId),
+    ]);
     return res.status(422).render('stock/masuk', {
       title: 'Stok Masuk',
       active: 'stock',
@@ -116,6 +129,7 @@ router.post('/stock/masuk', async (req, res) => {
 
   try {
     const result = await recordStockIn({
+      bengkelId: req.bengkelId,
       supplierId: toNullableInt(values.supplierId),
       tanggal: parseDateInput(values.tanggal),
       keterangan: trimmed(values.keterangan),
@@ -130,7 +144,10 @@ router.post('/stock/masuk', async (req, res) => {
     res.redirect('/stock');
   } catch (err) {
     if (!(err instanceof StockError)) throw err;
-    const [suppliers, parts] = await Promise.all([listSuppliers(), listParts()]);
+    const [suppliers, parts] = await Promise.all([
+      listSuppliers(req.bengkelId),
+      listParts(req.bengkelId),
+    ]);
     res.status(422).render('stock/masuk', {
       title: 'Stok Masuk',
       active: 'stock',
@@ -143,8 +160,8 @@ router.post('/stock/masuk', async (req, res) => {
   }
 });
 
-router.get('/stock/keluar', async (req, res) => {
-  const parts = await listParts();
+router.get('/stock/keluar', requirePermission('manageStock'), async (req, res) => {
+  const parts = await listParts(req.bengkelId);
   res.render('stock/keluar', {
     title: 'Stok Keluar',
     active: 'stock',
@@ -154,7 +171,7 @@ router.get('/stock/keluar', async (req, res) => {
   });
 });
 
-router.post('/stock/keluar', async (req, res) => {
+router.post('/stock/keluar', requirePermission('manageStock'), async (req, res) => {
   const values = {
     sparePartId: req.body.sparePartId || '',
     qty: req.body.qty || '',
@@ -170,6 +187,7 @@ router.post('/stock/keluar', async (req, res) => {
     if (qty < 1) throw new StockError('Jumlah minimal 1.');
 
     await recordStockOut({
+      bengkelId: req.bengkelId,
       sparePartId,
       qty,
       tanggal: parseDateInput(values.tanggal),
@@ -180,7 +198,7 @@ router.post('/stock/keluar', async (req, res) => {
     res.redirect('/stock');
   } catch (err) {
     if (!(err instanceof StockError)) throw err;
-    const parts = await listParts();
+    const parts = await listParts(req.bengkelId);
     res.status(422).render('stock/keluar', {
       title: 'Stok Keluar',
       active: 'stock',
@@ -191,8 +209,8 @@ router.post('/stock/keluar', async (req, res) => {
   }
 });
 
-router.get('/stock/opname', async (req, res) => {
-  const parts = await listParts();
+router.get('/stock/opname', requirePermission('manageStock'), async (req, res) => {
+  const parts = await listParts(req.bengkelId);
   res.render('stock/opname', {
     title: 'Stok Opname',
     active: 'stock',
@@ -201,7 +219,7 @@ router.get('/stock/opname', async (req, res) => {
   });
 });
 
-router.post('/stock/opname', async (req, res) => {
+router.post('/stock/opname', requirePermission('manageStock'), async (req, res) => {
   const ids = toArray(req.body.sparePartId);
   const fisik = toArray(req.body.stokFisik);
   const items = [];
@@ -216,6 +234,7 @@ router.post('/stock/opname', async (req, res) => {
   }
 
   const changes = await recordOpname({
+    bengkelId: req.bengkelId,
     tanggal: parseDateInput(req.body.tanggal),
     items,
   });

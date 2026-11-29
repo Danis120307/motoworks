@@ -6,6 +6,7 @@ import { toInt, toNullableInt, trimmed } from '../utils/parse.js';
 import { getPagination, paginationMeta } from '../utils/pagination.js';
 import { kartuStok } from '../services/stock.service.js';
 import { parseDateInput, startOfDay, endOfDay } from '../utils/dates.js';
+import { requirePermission } from '../middlewares/access.js';
 
 const router = Router();
 
@@ -31,10 +32,11 @@ const createSchema = z.object({
 
 const updateSchema = z.object(baseSchema);
 
-const listCategories = () => prisma.category.findMany({ orderBy: { namaKategori: 'asc' } });
+const listCategories = (bengkelId) =>
+  prisma.category.findMany({ where: { bengkelId }, orderBy: { namaKategori: 'asc' } });
 
-async function renderForm(res, { status = 200, part = null, errors = {}, values = {} } = {}) {
-  const categories = await listCategories();
+async function renderForm(res, { status = 200, part = null, errors = {}, values = {}, bengkelId } = {}) {
+  const categories = await listCategories(bengkelId);
   return res.status(status).render('master/spareparts/form', {
     title: part ? 'Edit Sparepart' : 'Tambah Sparepart',
     active: 'spareparts',
@@ -45,6 +47,15 @@ async function renderForm(res, { status = 200, part = null, errors = {}, values 
   });
 }
 
+async function categoryBelongsToBengkel(bengkelId, categoryId) {
+  if (categoryId === null || categoryId === undefined) return true;
+  const found = await prisma.category.findFirst({
+    where: { id: categoryId, bengkelId },
+    select: { id: true },
+  });
+  return Boolean(found);
+}
+
 router.get('/spareparts', async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const q = trimmed(req.query.q);
@@ -52,13 +63,14 @@ router.get('/spareparts', async (req, res) => {
   const lowOnly = req.query.menipis === '1';
 
   const where = {
+    bengkelId: req.bengkelId,
     ...(q ? { OR: [{ nama: { contains: q } }, { kodeItem: { contains: q } }] } : {}),
     ...(categoryId ? { categoryId } : {}),
   };
 
   const [all, categories] = await Promise.all([
     prisma.sparePart.findMany({ where, include: { category: true }, orderBy: { nama: 'asc' } }),
-    listCategories(),
+    listCategories(req.bengkelId),
   ]);
 
   const filtered = lowOnly ? all.filter((p) => p.stokSaatIni <= p.stokMinimum) : all;
@@ -74,33 +86,54 @@ router.get('/spareparts', async (req, res) => {
   });
 });
 
-router.get('/spareparts/new', async (req, res) => {
-  renderForm(res, { values: { stokMinimum: 5, stokAwal: 0, hargaBeli: 0, hargaJual: 0 } });
+router.get('/spareparts/new', requirePermission('manageMaster'), (req, res) => {
+  renderForm(res, {
+    values: { stokMinimum: 5, stokAwal: 0, hargaBeli: 0, hargaJual: 0 },
+    bengkelId: req.bengkelId,
+  });
 });
 
-router.post('/spareparts', async (req, res) => {
+router.post('/spareparts', requirePermission('manageMaster'), async (req, res) => {
   const parsed = createSchema.safeParse(req.body);
   if (!parsed.success) {
-    return renderForm(res, { status: 422, errors: parsed.error.flatten().fieldErrors, values: req.body });
+    return renderForm(res, {
+      status: 422,
+      errors: parsed.error.flatten().fieldErrors,
+      values: req.body,
+      bengkelId: req.bengkelId,
+    });
   }
 
-  const dup = await prisma.sparePart.findUnique({ where: { kodeItem: parsed.data.kodeItem } });
+  if (!(await categoryBelongsToBengkel(req.bengkelId, parsed.data.categoryId))) {
+    return renderForm(res, {
+      status: 422,
+      errors: { categoryId: ['Kategori tidak valid'] },
+      values: req.body,
+      bengkelId: req.bengkelId,
+    });
+  }
+
+  const dup = await prisma.sparePart.findFirst({
+    where: { kodeItem: parsed.data.kodeItem, bengkelId: req.bengkelId },
+  });
   if (dup) {
     return renderForm(res, {
       status: 422,
       errors: { kodeItem: ['Kode item sudah dipakai.'] },
       values: req.body,
+      bengkelId: req.bengkelId,
     });
   }
 
   const { stokAwal, ...data } = parsed.data;
   const part = await prisma.sparePart.create({
-    data: { ...data, stokSaatIni: stokAwal },
+    data: { ...data, stokSaatIni: stokAwal, bengkelId: req.bengkelId },
   });
 
   if (stokAwal > 0) {
     await prisma.stockMovement.create({
       data: {
+        bengkelId: req.bengkelId,
         sparePartId: part.id,
         tipe: 'masuk',
         jumlah: stokAwal,
@@ -113,28 +146,46 @@ router.post('/spareparts', async (req, res) => {
   res.redirect('/spareparts');
 });
 
-router.get('/spareparts/:id/edit', async (req, res) => {
-  const part = await prisma.sparePart.findUnique({ where: { id: toInt(req.params.id) } });
+router.get('/spareparts/:id/edit', requirePermission('manageMaster'), async (req, res) => {
+  const part = await prisma.sparePart.findFirst({
+    where: { id: toInt(req.params.id), bengkelId: req.bengkelId },
+  });
   if (!part) {
     return res.status(404).render('errors/404', { title: 'Sparepart tidak ditemukan', active: 'spareparts' });
   }
-  renderForm(res, { part, values: part });
+  renderForm(res, { part, values: part, bengkelId: req.bengkelId });
 });
 
-router.post('/spareparts/:id/update', async (req, res) => {
+router.post('/spareparts/:id/update', requirePermission('manageMaster'), async (req, res) => {
   const id = toInt(req.params.id);
-  const part = await prisma.sparePart.findUnique({ where: { id } });
+  const part = await prisma.sparePart.findFirst({ where: { id, bengkelId: req.bengkelId } });
   if (!part) {
     return res.status(404).render('errors/404', { title: 'Sparepart tidak ditemukan', active: 'spareparts' });
   }
 
   const parsed = updateSchema.safeParse(req.body);
   if (!parsed.success) {
-    return renderForm(res, { status: 422, part, errors: parsed.error.flatten().fieldErrors, values: req.body });
+    return renderForm(res, {
+      status: 422,
+      part,
+      errors: parsed.error.flatten().fieldErrors,
+      values: req.body,
+      bengkelId: req.bengkelId,
+    });
+  }
+
+  if (!(await categoryBelongsToBengkel(req.bengkelId, parsed.data.categoryId))) {
+    return renderForm(res, {
+      status: 422,
+      part,
+      errors: { categoryId: ['Kategori tidak valid'] },
+      values: req.body,
+      bengkelId: req.bengkelId,
+    });
   }
 
   const dup = await prisma.sparePart.findFirst({
-    where: { kodeItem: parsed.data.kodeItem, id: { not: id } },
+    where: { kodeItem: parsed.data.kodeItem, bengkelId: req.bengkelId, id: { not: id } },
   });
   if (dup) {
     return renderForm(res, {
@@ -142,6 +193,7 @@ router.post('/spareparts/:id/update', async (req, res) => {
       part,
       errors: { kodeItem: ['Kode item sudah dipakai.'] },
       values: req.body,
+      bengkelId: req.bengkelId,
     });
   }
 
@@ -150,10 +202,10 @@ router.post('/spareparts/:id/update', async (req, res) => {
   res.redirect('/spareparts');
 });
 
-router.post('/spareparts/:id/delete', async (req, res) => {
+router.post('/spareparts/:id/delete', requirePermission('manageMaster'), async (req, res) => {
   const id = toInt(req.params.id);
-  const part = await prisma.sparePart.findUnique({
-    where: { id },
+  const part = await prisma.sparePart.findFirst({
+    where: { id, bengkelId: req.bengkelId },
     include: { _count: { select: { stockMovements: true, orderItems: true } } },
   });
   if (!part) {
@@ -174,7 +226,12 @@ router.get('/spareparts/:id/kartu-stok', async (req, res) => {
   const start = req.query.start ? startOfDay(parseDateInput(req.query.start)) : null;
   const end = req.query.end ? endOfDay(parseDateInput(req.query.end)) : null;
 
-  const result = await kartuStok({ sparePartId: toInt(req.params.id), start, end });
+  const result = await kartuStok({
+    bengkelId: req.bengkelId,
+    sparePartId: toInt(req.params.id),
+    start,
+    end,
+  });
   if (!result) {
     return res.status(404).render('errors/404', { title: 'Sparepart tidak ditemukan', active: 'spareparts' });
   }
